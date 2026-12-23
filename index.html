@@ -328,7 +328,45 @@
 </style>
 </head>
 <body>
+<!-- THỦY MẶC KỲ DUYÊN — ĐIỀU HƯỚNG VÙNG & KHÓA CHƯƠNG -->
+<div id="tm-chapter-gate" style="position:fixed;right:12px;bottom:12px;z-index:9999;display:flex;flex-wrap:wrap;gap:6px;max-width:92vw;font-family:system-ui,-apple-system,sans-serif;">
+  <button id="btn-open-p1" type="button" style="padding:8px 12px;border-radius:999px;border:1px solid #e3c28a;background:rgba(122,34,28,.9);color:#f7efe0;font-size:12px;cursor:pointer;">
+    Phần 1: Hậu cung
+  </button>
+  <button type="button" disabled title="Đang đợi chương phát hành tiếp theo" style="padding:8px 12px;border-radius:999px;border:1px solid rgba(255,255,255,.18);background:rgba(20,23,30,.75);color:rgba(243,234,216,.55);font-size:12px;cursor:not-allowed;">
+    🔒 Phần 2 — Đang đợi chương phát hành tiếp theo
+  </button>
+  <button type="button" disabled title="Đang đợi chương phát hành tiếp theo" style="padding:8px 12px;border-radius:999px;border:1px solid rgba(255,255,255,.18);background:rgba(20,23,30,.75);color:rgba(243,234,216,.55);font-size:12px;cursor:not-allowed;">
+    🔒 Phần 3 — Đang đợi chương phát hành tiếp theo
+  </button>
+</div>
 
+<div id="tm-p1-overlay" style="display:none;position:fixed;inset:0;z-index:10000;background:#0b0e14;">
+  <button id="btn-close-p1" type="button" style="position:fixed;top:14px;right:14px;z-index:10001;padding:8px 14px;border-radius:999px;border:1px solid #e3c28a;background:rgba(18,20,28,.88);color:#f3ead8;font-size:12px;cursor:pointer;">
+    ← Quay lại giao diện chính
+  </button>
+  <iframe id="tm-p1-frame" src="" style="width:100%;height:100%;border:0;" allow="fullscreen"></iframe>
+</div>
+
+<script>
+ 
+(() => {
+  const openBtn = document.getElementById('btn-open-p1');
+  const closeBtn = document.getElementById('btn-close-p1');
+  const overlay = document.getElementById('tm-p1-overlay');
+  const frame = document.getElementById('tm-p1-frame');
+  if (!openBtn || !closeBtn || !overlay || !frame) return;
+
+  openBtn.addEventListener('click', () => {
+    if (!frame.getAttribute('src')) frame.src = './phan-1-hau-cung.html';
+    overlay.style.display = 'block';
+  });
+
+  closeBtn.addEventListener('click', () => {
+    overlay.style.display = 'none';
+  });
+})();
+</script>
 <canvas id="game-canvas"></canvas>
 
 <!-- CHARACTER CREATOR -->
