@@ -119,10 +119,8 @@
   <script type="module">
     import * as THREE from 'https://unpkg.com/three@0.160.0/build/three.module.js';
 
-    // ==================== NHẠC NỀN HẬU CUNG KHÔNG LỜI (WEB AUDIO) ====================
     const palaceAudio = (() => {
       let ctx = null, master = null, timer = null, enabled = true, step = 0;
-      // Ngũ cung cổ trang (D major pentatonic): D4, E4, F#4, A4, B4, D5, E5, F#5, A5
       const notes = [293.66, 329.63, 369.99, 440.0, 493.88, 587.33, 659.25, 739.99, 880.0];
       const pattern = [0, 2, 3, 5, 4, 3, 2, 1, 0, 3, 5, 7, 6, 5, 3, 2];
 
@@ -135,11 +133,10 @@
         master.gain.value = 0.085;
         master.connect(ctx.destination);
 
-        // Nền sương đêm (pad nhẹ)
         const drone = ctx.createOscillator();
         const droneGain = ctx.createGain();
         drone.type = 'sine';
-        drone.frequency.value = 146.83; // D3
+        drone.frequency.value = 146.83;
         droneGain.gain.value = 0.14;
         drone.connect(droneGain);
         droneGain.connect(master);
@@ -199,9 +196,12 @@
 
       function toggle() {
         enabled = !enabled;
-        if (enabled) startLoop();
-        else if (master && ctx) master.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.08);
-        if (enabled && master && ctx) master.gain.setTargetAtTime(0.085, ctx.currentTime, 0.15);
+        if (enabled) {
+          startLoop();
+          if (master && ctx) master.gain.setTargetAtTime(0.085, ctx.currentTime, 0.15);
+        } else if (master && ctx) {
+          master.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.08);
+        }
         return enabled;
       }
 
@@ -217,7 +217,7 @@
       if (palaceAudio.isEnabled()) palaceAudio.startLoop();
     }, { once: true });
 
-    const SAVE_KEY = 'tm_p1_story_v4';
+    const SAVE_KEY = 'tm_p1_story_v5';
 
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.1, 240);
@@ -267,6 +267,19 @@
         ctx.strokeRect(x0, 42, 196, 160); ctx.strokeRect(x0, 232, 196, 226);
       }
       const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    function makeSnowTexture() {
+      const c = document.createElement('canvas'); c.width = 64; c.height = 64;
+      const ctx = c.getContext('2d');
+      const g = ctx.createRadialGradient(32, 32, 2, 32, 32, 30);
+      g.addColorStop(0, 'rgba(255,255,255,1)');
+      g.addColorStop(0.45, 'rgba(235,245,255,0.85)');
+      g.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = g; ctx.fillRect(0, 0, 64, 64);
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
       return tex;
     }
 
@@ -336,19 +349,26 @@
     addPeachTree(-16, 16, 1.05);
     addPeachTree(17, 13, 1.2);
 
-    const snowCount = 550;
+    const snowCount = 900;
     const snowPos = new Float32Array(snowCount * 3);
     for (let i = 0; i < snowCount; i++) {
-      snowPos[i * 3] = (Math.random() - 0.5) * 60;
-      snowPos[i * 3 + 1] = Math.random() * 22 + 1;
-      snowPos[i * 3 + 2] = (Math.random() - 0.5) * 60;
+      snowPos[i * 3] = (Math.random() - 0.5) * 54;
+      snowPos[i * 3 + 1] = Math.random() * 14 + 0.8;
+      snowPos[i * 3 + 2] = (Math.random() - 0.5) * 46;
     }
     const snowGeo = new THREE.BufferGeometry();
     snowGeo.setAttribute('position', new THREE.BufferAttribute(snowPos, 3));
-    const snowPoints = new THREE.Points(
-      snowGeo,
-      new THREE.PointsMaterial({ color: 0xf4f8ff, size: 0.28, transparent: true, opacity: 0.85, depthWrite: false })
-    );
+    const snowMat = new THREE.PointsMaterial({
+      map: makeSnowTexture(),
+      color: 0xffffff,
+      size: 0.72,
+      transparent: true,
+      opacity: 0.92,
+      depthWrite: false,
+      blending: THREE.NormalBlending
+    });
+    const snowPoints = new THREE.Points(snowGeo, snowMat);
+    snowPoints.renderOrder = 5;
     scene.add(snowPoints);
 
     function buildBanquet() {
@@ -767,12 +787,12 @@
 
       const sArr = snowGeo.attributes.position.array;
       for (let i = 0; i < snowCount; i++) {
-        sArr[i * 3 + 1] -= 0.045;
-        sArr[i * 3] += Math.sin(t * 1.1 + i) * 0.022;
-        if (sArr[i * 3 + 1] < 0.2) {
-          sArr[i * 3 + 1] = 22;
-          sArr[i * 3] = (Math.random() - 0.5) * 60;
-          sArr[i * 3 + 2] = (Math.random() - 0.5) * 60;
+        sArr[i * 3 + 1] -= 0.055;
+        sArr[i * 3] += Math.sin(t * 1.2 + i) * 0.025;
+        if (sArr[i * 3 + 1] < 0.3) {
+          sArr[i * 3 + 1] = 14.5;
+          sArr[i * 3] = player.position.x + (Math.random() - 0.5) * 44;
+          sArr[i * 3 + 2] = player.position.z + (Math.random() - 0.5) * 38;
         }
       }
       snowGeo.attributes.position.needsUpdate = true;
@@ -799,3 +819,4 @@
   </script>
 </body>
 </html>
+
