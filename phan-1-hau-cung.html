@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Thủy Mặc Kỳ Duyên — Phần 1: Hậu Cung</title>
   <style>
-    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
     html, body {
       margin: 0; width: 100%; height: 100%; overflow: hidden;
       background: #0b0e14; font-family: system-ui, -apple-system, sans-serif; color: #f3ead8;
@@ -195,21 +195,132 @@
     const pillarMat = new THREE.MeshStandardMaterial({ color: 0x6e1d1b, roughness: 0.6 });
     const roofMat = new THREE.MeshStandardMaterial({ color: 0x18212d, roughness: 0.5, metalness: 0.2 });
     const goldMat = new THREE.MeshStandardMaterial({ color: 0xd9b061, roughness: 0.35, metalness: 0.7 });
+  function makeTileTexture(baseHex, lineHex, cols = 16, rows = 8) {
+  const c = document.createElement('canvas');
+  c.width = 512; c.height = 512;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = baseHex;
+  ctx.fillRect(0, 0, 512, 512);
 
-    const hall = new THREE.Group();
-    const base = new THREE.Mesh(new THREE.BoxGeometry(20, 1.4, 12), groundMat);
-    base.position.set(4, 0.7, -11); base.castShadow = true; base.receiveShadow = true; hall.add(base);
-    for (let x = -4; x <= 12; x += 4) {
-      for (const z of [-15.5, -6.5]) {
-        const col = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.48, 7.5, 12), pillarMat);
-        col.position.set(x, 5.1, z); col.castShadow = true; hall.add(col);
-      }
+  const cw = 512 / cols;
+  const rh = 512 / rows;
+  for (let r = 0; r < rows; r++) {
+    const offset = (r % 2) * (cw * 0.5);
+    for (let col = -1; col <= cols; col++) {
+      const x = col * cw + offset;
+      const y = r * rh;
+      ctx.fillStyle = 'rgba(0,0,0,0.22)';
+      ctx.fillRect(x + cw * 0.55, y, cw * 0.45, rh);
+      ctx.strokeStyle = lineHex;
+      ctx.lineWidth = 2;
+      ctx.strokeRect(x + 1, y + 1, cw - 2, rh - 2);
     }
-    const roof = new THREE.Mesh(new THREE.ConeGeometry(14.5, 4.6, 4), roofMat);
-    roof.rotation.y = Math.PI / 4; roof.scale.set(1.25, 1, 0.85); roof.position.set(4, 11.2, -11); roof.castShadow = true; hall.add(roof);
-    const finial = new THREE.Mesh(new THREE.SphereGeometry(0.55, 12, 12), goldMat);
-    finial.position.set(4, 13.7, -11); hall.add(finial);
-    scene.add(hall);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+  return tex;
+}
+
+function makeDoorTexture() {
+  const c = document.createElement('canvas');
+  c.width = 512; c.height = 512;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#5c1816';
+  ctx.fillRect(0, 0, 512, 512);
+
+  ctx.strokeStyle = '#d7ab5b';
+  ctx.lineWidth = 10;
+  ctx.strokeRect(18, 18, 476, 476);
+
+  ctx.strokeStyle = '#2b0b0a';
+  ctx.lineWidth = 8;
+  ctx.beginPath(); ctx.moveTo(256, 18); ctx.lineTo(256, 494); ctx.stroke();
+
+  for (const x0 of [36, 274]) {
+    ctx.strokeStyle = '#c89b4b';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(x0, 42, 196, 160);
+    ctx.strokeRect(x0, 232, 196, 226);
+    ctx.fillStyle = '#f0c878';
+    ctx.beginPath(); ctx.arc(x0 + (x0 < 150 ? 176 : 20), 260, 8, 0, Math.PI * 2); ctx.fill();
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+  return tex;
+}
+
+function buildImperialHall() {
+  const roofTex = makeTileTexture('#1b2636', 'rgba(195,212,235,0.22)', 18, 10);
+  roofTex.repeat.set(3, 2);
+  const stoneTex = makeTileTexture('#343944', 'rgba(230,220,200,0.16)', 10, 10);
+  stoneTex.repeat.set(4, 2);
+  const doorTex = makeDoorTexture();
+
+  const hallGroup = new THREE.Group();
+  const matRoof = new THREE.MeshStandardMaterial({ map: roofTex, roughness: 0.45, metalness: 0.25 });
+  const matStone = new THREE.MeshStandardMaterial({ map: stoneTex, roughness: 0.85 });
+  const matWall = new THREE.MeshStandardMaterial({ color: 0x6f1d1a, roughness: 0.62 });
+  const matDoor = new THREE.MeshStandardMaterial({ map: doorTex, roughness: 0.55 });
+  const matGold = new THREE.MeshStandardMaterial({ color: 0xe2b765, roughness: 0.28, metalness: 0.8 });
+  const matEdge = new THREE.LineBasicMaterial({ color: 0xe8c98a, transparent: true, opacity: 0.35 });
+
+  for (let i = 0; i < 3; i++) {
+    const w = 25 - i * 1.4, d = 15.5 - i * 1.2, h = 0.55;
+    const step = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), matStone);
+    step.position.set(4, h * (i + 0.5), -12);
+    step.castShadow = true; step.receiveShadow = true;
+    hallGroup.add(step);
+  }
+  const railBar = new THREE.Mesh(new THREE.BoxGeometry(21.6, 0.22, 0.28), matStone);
+  railBar.position.set(4, 2.35, -5.2); hallGroup.add(railBar);
+
+  const body = new THREE.Mesh(new THREE.BoxGeometry(19.2, 6.2, 9.2), matWall);
+  body.position.set(4, 4.75, -12.2); body.castShadow = true; body.receiveShadow = true;
+  hallGroup.add(body);
+  const edge = new THREE.LineSegments(new THREE.EdgesGeometry(body.geometry), matEdge);
+  edge.position.copy(body.position);
+  hallGroup.add(edge);
+
+  const door = new THREE.Mesh(new THREE.BoxGeometry(5.6, 4.2, 0.35), matDoor);
+  door.position.set(4, 3.7, -7.52); hallGroup.add(door);
+
+  for (const x of [-2.5, 10.5]) {
+    const win = new THREE.Mesh(new THREE.BoxGeometry(3.2, 2.4, 0.25), matDoor);
+    win.position.set(x, 4.8, -7.55); hallGroup.add(win);
+  }
+
+  for (let x = -5.2; x <= 13.2; x += 3.08) {
+    const plinth = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.62, 0.5, 12), matStone);
+    plinth.position.set(x, 1.9, -7.2); hallGroup.add(plinth);
+    const col = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.38, 5.8, 14), matWall);
+    col.position.set(x, 4.9, -7.2); col.castShadow = true; hallGroup.add(col);
+  }
+
+  const fascia = new THREE.Mesh(new THREE.BoxGeometry(22.6, 0.65, 12.6), matGold);
+  fascia.position.set(4, 7.95, -11.4); hallGroup.add(fascia);
+
+  const roofLower = new THREE.Mesh(new THREE.ConeGeometry(16.8, 3.1, 4), matRoof);
+  roofLower.rotation.y = Math.PI / 4; roofLower.scale.set(1.36, 1, 0.96);
+  roofLower.position.set(4, 9.8, -11.8); roofLower.castShadow = true; hallGroup.add(roofLower);
+
+  const roofUpper = new THREE.Mesh(new THREE.ConeGeometry(11.6, 2.7, 4), matRoof);
+  roofUpper.rotation.y = Math.PI / 4; roofUpper.scale.set(1.24, 1, 0.88);
+  roofUpper.position.set(4, 12.4, -12.0); roofUpper.castShadow = true; hallGroup.add(roofUpper);
+
+  const ridge = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 11.2, 10), matGold);
+  ridge.rotation.z = Math.PI / 2; ridge.position.set(4, 13.75, -12.0); hallGroup.add(ridge);
+
+  const court = new THREE.Mesh(new THREE.PlaneGeometry(34, 18), matStone);
+  court.rotation.x = -Math.PI / 2; court.position.set(4, 0.03, 2.5); court.receiveShadow = true;
+  hallGroup.add(court);
+
+  return hallGroup;
+}
+
+scene.add(buildImperialHall());
 
     // Hành lang bao quanh
     for (const [x, y, z, w, h, d] of [
