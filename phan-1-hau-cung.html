@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Thủy Mặc Kỳ Duyên — Diễn Biến Cốt Truyện 3D</title>
+  <title>Thủy Mặc Kỳ Duyên — Phần 1: Hậu Cung</title>
   <style>
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
     html, body {
@@ -83,10 +83,14 @@
         <span>Cống phẩm: <b id="st-tribute">0</b></span>
         <span>Thánh tâm: <b id="st-favor">40</b>%</span>
         <span>Ngục án: <b id="st-danger">10</b>%</span>
+        <span>Túi đồ: <b id="st-bag">Trống</b></span>
       </div>
     </div>
     <div class="panel" style="display:flex;flex-direction:column;gap:5px;align-items:flex-end;">
-      <button class="primary" id="btn-auto-scene" style="padding:6px 11px;">▶ Tự diễn cảnh Hồi này</button>
+      <div style="display:flex;gap:5px;">
+        <button class="ghost" id="btn-music" type="button">♪ Nhạc: Bật</button>
+        <button class="primary" id="btn-auto-scene" style="padding:6px 11px;">▶ Tự diễn cảnh Hồi này</button>
+      </div>
       <div style="display:flex;gap:5px;">
         <button class="ghost" id="btn-tribute">+30 Cống phẩm</button>
         <button class="ghost" id="btn-reset">↺ Đặt lại</button>
@@ -98,6 +102,7 @@
   <div id="joy-zone"><div id="joy-knob"></div></div>
 
   <div id="action-bar">
+    <button class="primary" id="btn-pickup" type="button">Nhặt / Nhận vật phẩm</button>
     <button class="primary" id="btn-interact" type="button">Vào cảnh Hồi 1</button>
     <button class="ghost" id="btn-exit" disabled>🔒 Xuất cung (Đợi Vùng 2)</button>
   </div>
@@ -113,6 +118,106 @@
 
   <script type="module">
     import * as THREE from 'https://unpkg.com/three@0.160.0/build/three.module.js';
+
+    // ==================== NHẠC NỀN HẬU CUNG KHÔNG LỜI (WEB AUDIO) ====================
+    const palaceAudio = (() => {
+      let ctx = null, master = null, timer = null, enabled = true, step = 0;
+      // Ngũ cung cổ trang (D major pentatonic): D4, E4, F#4, A4, B4, D5, E5, F#5, A5
+      const notes = [293.66, 329.63, 369.99, 440.0, 493.88, 587.33, 659.25, 739.99, 880.0];
+      const pattern = [0, 2, 3, 5, 4, 3, 2, 1, 0, 3, 5, 7, 6, 5, 3, 2];
+
+      function ensureCtx() {
+        if (ctx) return;
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        ctx = new AudioCtx();
+        master = ctx.createGain();
+        master.gain.value = 0.085;
+        master.connect(ctx.destination);
+
+        // Nền sương đêm (pad nhẹ)
+        const drone = ctx.createOscillator();
+        const droneGain = ctx.createGain();
+        drone.type = 'sine';
+        drone.frequency.value = 146.83; // D3
+        droneGain.gain.value = 0.14;
+        drone.connect(droneGain);
+        droneGain.connect(master);
+        drone.start();
+      }
+
+      function pluckGuzheng(freq, when) {
+        if (!ctx || !enabled) return;
+        const osc = ctx.createOscillator();
+        const over = ctx.createOscillator();
+        const gain = ctx.createGain();
+        const filter = ctx.createBiquadFilter();
+
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(freq, when);
+        osc.frequency.exponentialRampToValueAtTime(freq * 0.996, when + 1.8);
+
+        over.type = 'sine';
+        over.frequency.setValueAtTime(freq * 2, when);
+
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(2200, when);
+        filter.frequency.exponentialRampToValueAtTime(520, when + 1.7);
+
+        gain.gain.setValueAtTime(0.0001, when);
+        gain.gain.linearRampToValueAtTime(0.32, when + 0.03);
+        gain.gain.exponentialRampToValueAtTime(0.0008, when + 2.2);
+
+        const overGain = ctx.createGain();
+        overGain.gain.setValueAtTime(0.06, when);
+        overGain.gain.exponentialRampToValueAtTime(0.0001, when + 0.55);
+
+        osc.connect(filter);
+        over.connect(overGain);
+        overGain.connect(filter);
+        filter.connect(gain);
+        gain.connect(master);
+
+        osc.start(when); over.start(when);
+        osc.stop(when + 2.3); over.stop(when + 0.6);
+      }
+
+      function startLoop() {
+        ensureCtx();
+        if (!ctx) return;
+        if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+        if (timer) return;
+        timer = setInterval(() => {
+          if (!enabled || !ctx || ctx.state !== 'running') return;
+          const now = ctx.currentTime;
+          const idx = pattern[step % pattern.length];
+          pluckGuzheng(notes[idx], now);
+          if (step % 8 === 0) pluckGuzheng(notes[0] * 0.5, now + 0.08);
+          step++;
+        }, 680);
+      }
+
+      function toggle() {
+        enabled = !enabled;
+        if (enabled) startLoop();
+        else if (master && ctx) master.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.08);
+        if (enabled && master && ctx) master.gain.setTargetAtTime(0.085, ctx.currentTime, 0.15);
+        return enabled;
+      }
+
+      return { startLoop, toggle, isEnabled: () => enabled };
+    })();
+
+    const musicBtn = document.getElementById('btn-music');
+    musicBtn.onclick = () => {
+      const on = palaceAudio.toggle();
+      musicBtn.textContent = on ? '♪ Nhạc: Bật' : '♪ Nhạc: Tắt';
+    };
+    window.addEventListener('pointerdown', () => {
+      if (palaceAudio.isEnabled()) palaceAudio.startLoop();
+    }, { once: true });
+
+    const SAVE_KEY = 'tm_p1_story_v4';
 
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.1, 240);
@@ -130,11 +235,44 @@
     const moon = new THREE.DirectionalLight(0xb8d2f5, 1.25);
     moon.position.set(-20, 32, -16); moon.castShadow = true; scene.add(moon);
 
-    const warmGlow = new THREE.PointLight(0xffad42, 26, 42, 1.5);
+    const warmGlow = new THREE.PointLight(0xffad42, 28, 44, 1.5);
     warmGlow.position.set(4, 7, -6); scene.add(warmGlow);
 
-    // Sân cung + Hồ sen
-    const ground = new THREE.Mesh(new THREE.BoxGeometry(64, 1, 64), new THREE.MeshStandardMaterial({ color: 0x2a2f3a, roughness: 0.85 }));
+    function makeTileTexture(baseHex, lineHex, cols = 16, rows = 8) {
+      const c = document.createElement('canvas'); c.width = 512; c.height = 512;
+      const ctx = c.getContext('2d'); ctx.fillStyle = baseHex; ctx.fillRect(0, 0, 512, 512);
+      const cw = 512 / cols, rh = 512 / rows;
+      for (let r = 0; r < rows; r++) {
+        const off = (r % 2) * (cw * 0.5);
+        for (let col = -1; col <= cols; col++) {
+          const x = col * cw + off, y = r * rh;
+          ctx.fillStyle = 'rgba(0,0,0,0.22)'; ctx.fillRect(x + cw * 0.55, y, cw * 0.45, rh);
+          ctx.strokeStyle = lineHex; ctx.lineWidth = 2; ctx.strokeRect(x + 1, y + 1, cw - 2, rh - 2);
+        }
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+      return tex;
+    }
+
+    function makeDoorTexture() {
+      const c = document.createElement('canvas'); c.width = 512; c.height = 512;
+      const ctx = c.getContext('2d'); ctx.fillStyle = '#5c1816'; ctx.fillRect(0, 0, 512, 512);
+      ctx.strokeStyle = '#d7ab5b'; ctx.lineWidth = 10; ctx.strokeRect(18, 18, 476, 476);
+      ctx.strokeStyle = '#2b0b0a'; ctx.lineWidth = 8;
+      ctx.beginPath(); ctx.moveTo(256, 18); ctx.lineTo(256, 494); ctx.stroke();
+      for (const x0 of [36, 274]) {
+        ctx.strokeStyle = '#c89b4b'; ctx.lineWidth = 4;
+        ctx.strokeRect(x0, 42, 196, 160); ctx.strokeRect(x0, 232, 196, 226);
+      }
+      const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    const groundTex = makeTileTexture('#2a2f3a', 'rgba(220,210,190,0.16)', 10, 10);
+    groundTex.repeat.set(8, 8);
+    const ground = new THREE.Mesh(new THREE.BoxGeometry(64, 1, 64), new THREE.MeshStandardMaterial({ map: groundTex, roughness: 0.85 }));
     ground.position.y = -0.5; ground.receiveShadow = true; scene.add(ground);
 
     const pondCenter = new THREE.Vector2(-9, 8);
@@ -144,12 +282,15 @@
     const rim = new THREE.Mesh(new THREE.TorusGeometry(pondRadius + 0.1, 0.32, 10, 40), new THREE.MeshStandardMaterial({ color: 0x767067, roughness: 0.9 }));
     rim.rotation.x = Math.PI / 2; rim.position.set(pondCenter.x, 0.18, pondCenter.y); scene.add(rim);
 
-    // Chính điện rõ nét
     function buildHall() {
+      const roofTex = makeTileTexture('#1b2636', 'rgba(195,212,235,0.22)', 18, 10); roofTex.repeat.set(3, 2);
+      const stoneTex = makeTileTexture('#353b46', 'rgba(230,220,200,0.16)', 10, 10); stoneTex.repeat.set(4, 2);
+      const doorTex = makeDoorTexture();
       const g = new THREE.Group();
-      const stone = new THREE.MeshStandardMaterial({ color: 0x353b46, roughness: 0.85 });
+      const stone = new THREE.MeshStandardMaterial({ map: stoneTex, roughness: 0.85 });
       const wall = new THREE.MeshStandardMaterial({ color: 0x6f1d1a, roughness: 0.62 });
-      const roof = new THREE.MeshStandardMaterial({ color: 0x1b2636, roughness: 0.45, metalness: 0.25 });
+      const doorMat = new THREE.MeshStandardMaterial({ map: doorTex, roughness: 0.55 });
+      const roof = new THREE.MeshStandardMaterial({ map: roofTex, roughness: 0.45, metalness: 0.25 });
       const gold = new THREE.MeshStandardMaterial({ color: 0xe2b765, roughness: 0.28, metalness: 0.8 });
 
       for (let i = 0; i < 3; i++) {
@@ -158,6 +299,8 @@
       }
       const body = new THREE.Mesh(new THREE.BoxGeometry(18.5, 6.0, 8.8), wall);
       body.position.set(4, 4.65, -12.8); body.castShadow = true; g.add(body);
+      const door = new THREE.Mesh(new THREE.BoxGeometry(5.4, 4.0, 0.35), doorMat);
+      door.position.set(4, 3.55, -8.35); g.add(door);
       const fascia = new THREE.Mesh(new THREE.BoxGeometry(21.8, 0.6, 12.2), gold);
       fascia.position.set(4, 7.8, -12); g.add(fascia);
       const r1 = new THREE.Mesh(new THREE.ConeGeometry(16.2, 3.0, 4), roof);
@@ -168,7 +311,46 @@
     }
     scene.add(buildHall());
 
-    // Bàn tiệc 3D (hiện ở Hồi 4 — Đêm Yến Tiệc)
+    function addPeachTree(x, z, scale = 1) {
+      const g = new THREE.Group();
+      const trunk = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.28 * scale, 0.55 * scale, 5.2 * scale, 8),
+        new THREE.MeshStandardMaterial({ color: 0x3b2621, roughness: 0.95 })
+      );
+      trunk.position.y = 2.6 * scale; trunk.castShadow = true; g.add(trunk);
+
+      const blossomMat = new THREE.MeshStandardMaterial({ color: 0xf3bfd0, roughness: 0.75 });
+      for (const [ox, oy, oz, r] of [
+        [0, 5.6, 0, 2.1],
+        [-1.4, 4.9, 0.8, 1.5],
+        [1.5, 5.1, -0.7, 1.6],
+        [0.4, 6.3, 1.1, 1.3],
+      ]) {
+        const puff = new THREE.Mesh(new THREE.DodecahedronGeometry(r * scale, 0), blossomMat);
+        puff.position.set(ox * scale, oy * scale, oz * scale); puff.castShadow = true; g.add(puff);
+      }
+      g.position.set(x, 0, z); scene.add(g);
+    }
+    addPeachTree(-18, -4, 1.15);
+    addPeachTree(18, -10, 1.0);
+    addPeachTree(-16, 16, 1.05);
+    addPeachTree(17, 13, 1.2);
+
+    const snowCount = 550;
+    const snowPos = new Float32Array(snowCount * 3);
+    for (let i = 0; i < snowCount; i++) {
+      snowPos[i * 3] = (Math.random() - 0.5) * 60;
+      snowPos[i * 3 + 1] = Math.random() * 22 + 1;
+      snowPos[i * 3 + 2] = (Math.random() - 0.5) * 60;
+    }
+    const snowGeo = new THREE.BufferGeometry();
+    snowGeo.setAttribute('position', new THREE.BufferAttribute(snowPos, 3));
+    const snowPoints = new THREE.Points(
+      snowGeo,
+      new THREE.PointsMaterial({ color: 0xf4f8ff, size: 0.28, transparent: true, opacity: 0.85, depthWrite: false })
+    );
+    scene.add(snowPoints);
+
     function buildBanquet() {
       const g = new THREE.Group();
       const wood = new THREE.MeshStandardMaterial({ color: 0x6b1d19, roughness: 0.55 });
@@ -184,14 +366,11 @@
           p.position.set(x, 1.03, z); g.add(p);
         }
       }
-      g.position.set(2, 0, 6.5);
-      g.visible = false;
-      return g;
+      g.position.set(2, 0, 6.5); g.visible = false; return g;
     }
     const banquet = buildBanquet();
     scene.add(banquet);
 
-    // Nhân vật 3D không mặt có khớp cử chỉ (bodyPivot, leftArm, rightArm, head)
     function createFaceless3D(kind = 'maid', ringHex = 0x7cf2ff) {
       const g = new THREE.Group();
       const isMaid = kind === 'maid';
@@ -202,9 +381,7 @@
       const skirt = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.86, 1.75, 16), new THREE.MeshStandardMaterial({ color: isMaid ? 0xc97b28 : 0x2b6e5c, roughness: 0.72 }));
       skirt.position.y = 0.92; skirt.castShadow = true; g.add(skirt);
 
-      const upper = new THREE.Group();
-      upper.position.set(0, 1.78, 0);
-      g.add(upper);
+      const upper = new THREE.Group(); upper.position.set(0, 1.78, 0); g.add(upper);
 
       const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.42, 0.92, 14), new THREE.MeshStandardMaterial({ color: isMaid ? 0x1f7a5c : 0x1b5c4c, roughness: 0.6 }));
       torso.position.y = 0.45; torso.castShadow = true; upper.add(torso);
@@ -240,65 +417,72 @@
       return g;
     }
 
-    function applyGesture(char, gesture, dt, t) {
-      const { upper, leftArm, rightArm, head } = char.userData;
-      const lerp = (a, b, k = 0.14) => a + (b - a) * k;
-
-      if (gesture === 'walk') {
-        char.userData.phase += dt * 9;
-        const s = Math.sin(char.userData.phase);
-        upper.rotation.x = lerp(upper.rotation.x, 0.06, 0.15);
-        head.rotation.x = lerp(head.rotation.x, -0.05, 0.15);
-        leftArm.rotation.x = lerp(leftArm.rotation.x, s * 0.48, 0.2);
-        rightArm.rotation.x = lerp(rightArm.rotation.x, -s * 0.48, 0.2);
-        char.position.y = Math.abs(s) * 0.08;
-      } else if (gesture === 'offer') {
-        // Dâng chén trà / sổ sách hai tay
-        upper.rotation.x = lerp(upper.rotation.x, 0.32, 0.14);
-        leftArm.rotation.x = lerp(leftArm.rotation.x, -1.15, 0.16);
-        rightArm.rotation.x = lerp(rightArm.rotation.x, -1.15, 0.16);
-        head.rotation.x = lerp(head.rotation.x, 0.18, 0.14);
-        char.position.y = lerp(char.position.y, 0, 0.2);
-      } else if (gesture === 'swap') {
-        // Lén tráo đồ, nghiêng người cảnh giác
-        upper.rotation.x = lerp(upper.rotation.x, 0.22, 0.14);
-        upper.rotation.y = Math.sin(t * 7) * 0.35;
-        rightArm.rotation.x = lerp(rightArm.rotation.x, -0.85, 0.16);
-        leftArm.rotation.x = lerp(leftArm.rotation.x, -0.25, 0.16);
-        char.position.y = lerp(char.position.y, 0, 0.2);
-      } else if (gesture === 'kneel') {
-        // Quỳ tạ tội / nhận chiếu chỉ
-        upper.rotation.x = lerp(upper.rotation.x, 0.52, 0.14);
-        head.rotation.x = lerp(head.rotation.x, 0.32, 0.14);
-        leftArm.rotation.x = lerp(leftArm.rotation.x, -0.5, 0.14);
-        rightArm.rotation.x = lerp(rightArm.rotation.x, -0.5, 0.14);
-        char.position.y = lerp(char.position.y, -0.35, 0.18);
-      } else {
-        // Idle / thở nhẹ
-        upper.rotation.x = lerp(upper.rotation.x, 0, 0.12);
-        upper.rotation.y = lerp(upper.rotation.y, 0, 0.12);
-        head.rotation.x = lerp(head.rotation.x, Math.sin(t * 1.6) * 0.05, 0.12);
-        leftArm.rotation.x = lerp(leftArm.rotation.x, Math.sin(t * 1.8) * 0.06, 0.12);
-        rightArm.rotation.x = lerp(rightArm.rotation.x, -Math.sin(t * 1.8) * 0.06, 0.12);
-        char.position.y = lerp(char.position.y, 0, 0.16);
-      }
-    }
-
     const startRole = (() => { try { return localStorage.getItem('tm_start_role_v1') || 'maid'; } catch { return 'maid'; } })();
     const player = createFaceless3D(startRole === 'eunuch' ? 'lord' : 'maid', 0x7cf2ff);
     player.position.set(4, 0, 14); scene.add(player);
 
+    const heldProp = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.22, 0.15, 0.3, 14),
+      new THREE.MeshStandardMaterial({ color: 0xfff0d4, emissive: 0x553b16, roughness: 0.3 })
+    );
+    heldProp.visible = false; player.userData.upper.add(heldProp);
+
     const npcMaster = createFaceless3D('lord', 0xffd27d);
     npcMaster.position.set(4, 1.65, -6.5); scene.add(npcMaster);
 
-    // Đạo cụ 3D bám theo cốt truyện
-    const prop = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.3, 0.55, 16), new THREE.MeshStandardMaterial({ color: 0xd9efe8, emissive: 0x332211 }));
+    const prop = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.32, 0.58, 16), new THREE.MeshStandardMaterial({ color: 0xd9efe8, emissive: 0x332211 }));
     scene.add(prop);
 
     const beacon = new THREE.Mesh(new THREE.RingGeometry(1.3, 1.9, 36), new THREE.MeshBasicMaterial({ color: 0xffd27d, side: THREE.DoubleSide, transparent: true, opacity: 0.9 }));
     beacon.rotation.x = -Math.PI / 2; beacon.position.y = 0.14; scene.add(beacon);
 
-    // NPC Thái giám & Nô tì đi lại ngẫu nhiên
+    function applyGesture(char, gesture, dt, t, progress = 0, isPlayer = false) {
+      const { upper, leftArm, rightArm, head } = char.userData;
+      const lerp = (a, b, k = 0.2) => a + (b - a) * k;
+      if (isPlayer && gesture === 'idle') heldProp.visible = false;
+
+      if (gesture === 'walk') {
+        char.userData.phase += dt * 10.5;
+        const s = Math.sin(char.userData.phase);
+        upper.rotation.x = lerp(upper.rotation.x, 0.08, 0.22);
+        upper.rotation.y = lerp(upper.rotation.y, 0, 0.2);
+        head.rotation.x = lerp(head.rotation.x, -0.06, 0.2);
+        leftArm.rotation.x = lerp(leftArm.rotation.x, s * 0.55, 0.25);
+        rightArm.rotation.x = lerp(rightArm.rotation.x, -s * 0.55, 0.25);
+        char.position.y = Math.abs(s) * 0.1;
+      } else if (gesture === 'offer') {
+        const bow = Math.sin(progress * Math.PI);
+        if (isPlayer) { heldProp.visible = true; heldProp.position.set(0, 0.58, 0.72); }
+        upper.rotation.x = lerp(upper.rotation.x, 0.22 + bow * 0.36, 0.22);
+        upper.rotation.y = lerp(upper.rotation.y, 0, 0.2);
+        leftArm.rotation.x = lerp(leftArm.rotation.x, -1.35, 0.25);
+        rightArm.rotation.x = lerp(rightArm.rotation.x, -1.35, 0.25);
+        head.rotation.x = lerp(head.rotation.x, 0.25, 0.2);
+        char.position.y = lerp(char.position.y, -bow * 0.18, 0.22);
+      } else if (gesture === 'swap') {
+        if (isPlayer) { heldProp.visible = true; heldProp.position.set(0.35, 0.55, 0.55); }
+        upper.rotation.x = lerp(upper.rotation.x, 0.28, 0.22);
+        upper.rotation.y = Math.sin(t * 9) * 0.55;
+        rightArm.rotation.x = lerp(rightArm.rotation.x, -1.1, 0.25);
+        leftArm.rotation.x = lerp(leftArm.rotation.x, -0.2, 0.25);
+        char.position.y = lerp(char.position.y, 0, 0.2);
+      } else if (gesture === 'kneel') {
+        upper.rotation.x = lerp(upper.rotation.x, 0.68, 0.22);
+        upper.rotation.y = lerp(upper.rotation.y, 0, 0.2);
+        head.rotation.x = lerp(head.rotation.x, 0.35, 0.22);
+        leftArm.rotation.x = lerp(leftArm.rotation.x, -0.75, 0.22);
+        rightArm.rotation.x = lerp(rightArm.rotation.x, -0.75, 0.22);
+        char.position.y = lerp(char.position.y, -0.68, 0.24);
+      } else {
+        upper.rotation.x = lerp(upper.rotation.x, 0, 0.15);
+        upper.rotation.y = lerp(upper.rotation.y, 0, 0.15);
+        head.rotation.x = lerp(head.rotation.x, Math.sin(t * 1.6) * 0.06, 0.15);
+        leftArm.rotation.x = lerp(leftArm.rotation.x, Math.sin(t * 1.8) * 0.08, 0.15);
+        rightArm.rotation.x = lerp(rightArm.rotation.x, -Math.sin(t * 1.8) * 0.08, 0.15);
+        char.position.y = lerp(char.position.y, 0, 0.2);
+      }
+    }
+
     const roamers = [];
     function spawnRoamer(role, name, x, z, speed) {
       const mesh = createFaceless3D(role === 'eunuch' ? 'lord' : 'maid', role === 'eunuch' ? 0x9aa8b8 : 0xbcf4ea);
@@ -317,12 +501,12 @@
       }
     }
 
-    // 5 Hồi cốt truyện gắn cử chỉ & hành động
     const ACTS = [
       {
         title: 'Hồi 1/5 — Trà lạnh bên hồ sen',
+        item: 'Chén trà lạnh',
         spot: { name: 'Bờ hồ sen', x: -8.5, z: 12.8 }, npc: { x: -6.5, y: 0, z: 10.2 }, propColor: 0xd9efe8,
-        text: 'Liễu Mỹ Nhân sai mang chén trà lạnh. Hãy vào cảnh rồi chọn cách xử lý.',
+        text: 'Liễu Mỹ Nhân sai mang chén trà lạnh. Hãy nhặt vật phẩm hoặc vào cảnh rồi chọn cách xử lý.',
         choices: [
           { label: 'Dâng chén trà đúng giờ', gesture: 'offer', to: { x: 4, z: -4.2 }, e: { silver: 12, tribute: 20, favor: 4, danger: 8 }, note: 'Bạn bước lên bậc điện, cúi người dâng trà.' },
           { label: 'Lén tráo nước ấm', gesture: 'swap', to: { x: -8.5, z: 10.2 }, e: { silver: 14, tribute: 25, favor: 8, danger: 2 }, note: 'Bạn tráo chén trà ngay mép hồ sen.' },
@@ -330,8 +514,9 @@
       },
       {
         title: 'Hồi 2/5 — Sổ sách Nội Vụ',
+        item: 'Sổ Nội Vụ',
         spot: { name: 'Tam cấp Chính điện', x: 4, z: -4.2 }, npc: { x: 4, y: 1.65, z: -6.5 }, propColor: 0xe8d5a7,
-        text: 'Nội Vụ Phủ kiểm sổ chi tiêu. Chọn hành động để nhân vật diễn.',
+        text: 'Nội Vụ Phủ kiểm sổ chi tiêu. Nhặt sổ rồi chọn hành động.',
         choices: [
           { label: 'Dâng trọn sổ gốc', gesture: 'offer', to: { x: 4, z: -4.8 }, e: { silver: 25, tribute: 25, favor: -3, danger: 10 }, note: 'Bạn dâng sổ lên bệ điện.' },
           { label: 'Chép nửa bản rồi giấu', gesture: 'swap', to: { x: 10, z: -3.2 }, e: { silver: 18, tribute: 30, favor: 8, danger: 3 }, note: 'Bạn nép vào hiên chép lại sổ.' },
@@ -339,8 +524,9 @@
       },
       {
         title: 'Hồi 3/5 — Mật thư đêm sương',
+        item: 'Mật thư đêm sương',
         spot: { name: 'Hành lang Đông', x: 15, z: 2 }, npc: { x: 13.2, y: 0, z: 1.2 }, propColor: 0xf2b880,
-        text: 'Mật thư kẹp dưới đèn lồng. Quyết định trung thành hay bán tin.',
+        text: 'Mật thư kẹp dưới đèn lồng. Nhặt mật thư rồi quyết định.',
         choices: [
           { label: 'Quỳ tạ tội & giữ trung thành', gesture: 'kneel', to: { x: 4, z: -4.2 }, e: { silver: 15, tribute: 25, favor: 8, danger: 4 }, note: 'Bạn quỳ trước điện, tiêu hủy mật thư.' },
           { label: 'Lén giao tin ngầm', gesture: 'swap', to: { x: 18, z: 12 }, e: { silver: 40, tribute: 35, favor: -6, danger: 14 }, note: 'Bạn lủi vào góc tối giao tin.' },
@@ -348,8 +534,9 @@
       },
       {
         title: 'Hồi 4/5 — Đêm Yến Tiệc',
+        item: 'Chứng cứ yến tiệc',
         spot: { name: 'Bàn tiệc trung tâm', x: 2, z: 10.2 }, npc: { x: 4, y: 1.65, z: -6.5 }, propColor: 0xff5a4f,
-        text: 'Bàn tiệc đã bày giữa sân! Vụ trà lạnh bị lật lại.',
+        text: 'Bàn tiệc đã bày giữa sân! Nhặt chứng cứ rồi minh oan.',
         choices: [
           { label: 'Dâng chứng cứ minh oan', gesture: 'offer', to: { x: 4, z: -4.2 }, e: { silver: 20, tribute: 35, favor: 14, danger: -10 }, note: 'Bạn bước thẳng tới bệ điện trình chứng cứ.' },
           { label: 'Quỳ nhận một phần lỗi', gesture: 'kneel', to: { x: 2, z: 9.8 }, e: { silver: 12, tribute: 30, favor: 6, danger: 10 }, note: 'Bạn quỳ trước bàn tiệc nhận lỗi.' },
@@ -357,8 +544,9 @@
       },
       {
         title: 'Hồi 5/5 — Chiếu chỉ Xuất cung',
+        item: 'Chiếu chỉ xuất cung',
         spot: { name: 'Cổng cung phía Nam', x: 4, z: 19.5 }, npc: { x: 4, y: 0, z: 16.5 }, propColor: 0xffd98a,
-        text: 'Chiếu chỉ đã hạ. Hoàn tất hành động để mở Xuất cung tạm thời.',
+        text: 'Chiếu chỉ đã hạ. Nhận chiếu chỉ rồi hoàn tất Vùng 1.',
         choices: [
           { label: 'Quỳ nhận Chiếu chỉ', gesture: 'kneel', to: { x: 4, z: 19.0 }, e: { silver: 35, tribute: 40, favor: 10, danger: -5, complete: true }, note: 'Hoàn tất Vùng 1 — chờ Vùng 2.' },
           { label: 'Dâng lễ vào Vòng lặp mới', gesture: 'offer', to: { x: 4, z: 12 }, e: { silver: 20, tribute: 25, favor: 5, danger: 0, loop: true }, note: 'Sang vòng lặp mới.' },
@@ -366,12 +554,15 @@
       }
     ];
 
-    const state = { act: 0, loop: 1, silver: 20, tribute: 0, favor: 40, danger: 10, done: false };
-    let enteredAct = -1;
-    let sceneMode = 'go_spot'; // 'go_spot' | 'ready' | 'acting'
-    let pending = null, actGoal = null, actTimer = 0;
+    const defaultState = () => ({ act: 0, loop: 1, silver: 20, tribute: 0, favor: 40, danger: 10, done: false });
+    let state = (() => { try { return { ...defaultState(), ...JSON.parse(localStorage.getItem(SAVE_KEY) || '{}') }; } catch { return defaultState(); } })();
+    const save = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(state)); } catch {} };
 
-    // Input joystick + WASD + xoay camera
+    let enteredAct = -1, pickedAct = -1;
+    const bag = [];
+    let sceneMode = 'go_spot';
+    let pending = null, actGoal = null, actDuration = 2.6, actTimer = 0;
+
     const keys = {};
     addEventListener('keydown', e => keys[e.key.toLowerCase()] = true);
     addEventListener('keyup', e => keys[e.key.toLowerCase()] = false);
@@ -388,7 +579,7 @@
       joyVec = { x: (dx * k) / max, y: (dy * k) / max };
     }
 
-    let camYaw = 0, camPitch = 0.36, camDist = 12.5, dragId = null, lx = 0, ly = 0;
+    let camYaw = 0, camPitch = 0.34, camDist = 12.5, dragId = null, lx = 0, ly = 0;
     renderer.domElement.addEventListener('pointerdown', e => { dragId = e.pointerId; lx = e.clientX; ly = e.clientY; });
     addEventListener('pointerup', e => { if (e.pointerId === dragId) dragId = null; });
     addEventListener('pointermove', e => {
@@ -407,13 +598,13 @@
       banquet.visible = state.act === 3 && !state.done;
       prop.position.set(act.spot.x, 0.55, act.spot.z);
       prop.material.color.setHex(act.propColor);
-      prop.visible = !state.done;
+      prop.visible = !state.done && pickedAct !== state.act;
       beacon.position.set(act.spot.x, 0.14, act.spot.z);
       beacon.visible = !state.done && sceneMode === 'go_spot';
       npcMaster.position.set(act.npc.x, act.npc.y, act.npc.z);
       npcMaster.lookAt(player.position.x, npcMaster.position.y, player.position.z);
 
-      fog.color.lerp(new THREE.Color(state.act === 3 ? 0x2b1218 : (state.tribute >= 100 ? 0x261f24 : 0x161d29)), 0.08);
+      fog.color.lerp(new THREE.Color(state.act === 3 ? 0x2b1218 : (state.tribute >= 100 ? 0x261f24 : 0x161d29)), 0.12);
       warmGlow.color.setHex(state.act === 3 ? 0xff4d3d : (state.tribute >= 100 ? 0xffd27d : 0xffad42));
     }
 
@@ -428,10 +619,15 @@
       document.getElementById('st-tribute').textContent = state.tribute;
       document.getElementById('st-favor').textContent = state.favor;
       document.getElementById('st-danger').textContent = state.danger;
+      document.getElementById('st-bag').textContent = bag.length ? bag[bag.length - 1] : 'Trống';
       document.getElementById('story-text').textContent = act.text;
 
-      const unlocked = state.done || enteredAct === state.act;
+      const unlocked = state.done || enteredAct === state.act || pickedAct === state.act;
       document.getElementById('hud-stage').textContent = sceneMode === 'acting' ? 'Đang diễn cảnh' : (unlocked ? 'Bước 2: Chọn hành động' : 'Bước 1: Vào cảnh');
+
+      const pickupBtn = document.getElementById('btn-pickup');
+      pickupBtn.disabled = state.done || sceneMode === 'acting';
+      pickupBtn.textContent = pickedAct === state.act ? `Đã nhận: ${act.item}` : `Nhặt: ${act.item}`;
 
       const box = document.getElementById('choices'); box.innerHTML = '';
       act.choices.forEach(ch => {
@@ -440,10 +636,8 @@
         b.onclick = () => {
           pending = ch;
           actGoal = new THREE.Vector3(ch.to.x, 0, ch.to.z);
-          actTimer = 2.4;
-          sceneMode = 'acting';
-          toast(ch.note);
-          render();
+          actDuration = 2.6; actTimer = actDuration; sceneMode = 'acting';
+          toast(ch.note); render();
         };
         box.appendChild(b);
       });
@@ -451,38 +645,60 @@
       const exitBtn = document.getElementById('btn-exit');
       exitBtn.disabled = !state.done;
       exitBtn.textContent = state.done ? '🚪 Xuất cung (Đợi Vùng 2)' : '🔒 Xuất cung (Đợi Vùng 2)';
-      syncVisuals();
+      syncVisuals(); save();
     }
 
     function enterCurrentScene() {
       const act = ACTS[state.act];
       player.position.set(act.spot.x + 2.1, 0, act.spot.z + 1.4);
-      enteredAct = state.act;
-      sceneMode = 'ready';
-      toast(`Đã vào cảnh: ${act.spot.name}`);
-      render();
+      enteredAct = state.act; sceneMode = 'ready';
+      toast(`Đã vào cảnh: ${act.spot.name}`); render();
     }
 
+    document.getElementById('btn-pickup').onclick = () => {
+      if (palaceAudio.isEnabled()) palaceAudio.startLoop();
+      const act = ACTS[state.act];
+      const dist = Math.hypot(player.position.x - act.spot.x, player.position.z - act.spot.z);
+      if (dist > 6.5 && enteredAct !== state.act) {
+        toast(`Hãy lại gần ${act.spot.name} (${Math.round(dist)}m) để nhặt ${act.item}.`);
+        return;
+      }
+      if (pickedAct !== state.act) {
+        pickedAct = state.act; enteredAct = state.act;
+        if (sceneMode === 'go_spot') sceneMode = 'ready';
+        bag.push(act.item);
+        heldProp.visible = true; heldProp.material.color.setHex(act.propColor); heldProp.position.set(0, 0.58, 0.72);
+        toast(`Đã nhận: ${act.item}`);
+      } else {
+        toast(`Bạn đã giữ ${act.item} rồi.`);
+      }
+      render();
+    };
+
     document.getElementById('btn-interact').onclick = () => {
+      if (palaceAudio.isEnabled()) palaceAudio.startLoop();
       const act = ACTS[state.act];
       const d = Math.hypot(player.position.x - act.spot.x, player.position.z - act.spot.z);
-      if (d < 5.2 || enteredAct === state.act) enterCurrentScene();
+      if (d < 5.4 || enteredAct === state.act) enterCurrentScene();
       else toast(`Hãy đi tới ${act.spot.name} hoặc bấm "Tự diễn cảnh Hồi này".`);
     };
 
     document.getElementById('btn-auto-scene').onclick = () => {
+      if (palaceAudio.isEnabled()) palaceAudio.startLoop();
       enterCurrentScene();
+      pickedAct = state.act;
       const ch = ACTS[state.act].choices[0];
-      pending = ch; actGoal = new THREE.Vector3(ch.to.x, 0, ch.to.z); actTimer = 2.4; sceneMode = 'acting';
-      toast(`Tự diễn: ${ch.note}`);
-      render();
+      pending = ch; actGoal = new THREE.Vector3(ch.to.x, 0, ch.to.z);
+      actDuration = 2.6; actTimer = actDuration; sceneMode = 'acting';
+      toast(`Tự diễn: ${ch.note}`); render();
     };
 
     document.getElementById('btn-tribute').onclick = () => { state.tribute += 30; toast('+30 Cống phẩm'); render(); };
     document.getElementById('btn-exit').onclick = () => toast('Vùng 2 đang đợi chương phát hành tiếp theo.');
     document.getElementById('btn-reset').onclick = () => {
-      state.act = 0; state.loop = 1; state.silver = 20; state.tribute = 0; state.favor = 40; state.danger = 10; state.done = false;
-      enteredAct = -1; sceneMode = 'go_spot'; player.position.set(4, 0, 14); render();
+      state = defaultState(); enteredAct = -1; pickedAct = -1; bag.length = 0;
+      sceneMode = 'go_spot'; pending = null; actGoal = null; heldProp.visible = false;
+      player.position.set(4, 0, 14); render();
     };
 
     const clock = new THREE.Clock();
@@ -491,16 +707,20 @@
       const dt = Math.min(clock.getDelta(), 0.05), t = clock.elapsedTime;
       const act = ACTS[state.act];
 
+      let desiredDist = 12.5, desiredPitch = 0.34;
+
       if (sceneMode === 'acting' && pending && actGoal) {
+        desiredDist = 7.4; desiredPitch = 0.26;
         const dx = actGoal.x - player.position.x, dz = actGoal.z - player.position.z, d = Math.hypot(dx, dz);
+        const progress = 1 - Math.max(0, actTimer / actDuration);
         if (d > 0.45) {
           const st = Math.min(d, 9.5 * dt);
           player.position.x += (dx / d) * st; player.position.z += (dz / d) * st;
           player.rotation.y = Math.atan2(dx, dz);
-          applyGesture(player, 'walk', dt, t);
+          applyGesture(player, 'walk', dt, t, progress, true);
         } else {
           player.lookAt(npcMaster.position.x, player.position.y, npcMaster.position.z);
-          applyGesture(player, pending.gesture, dt, t);
+          applyGesture(player, pending.gesture, dt, t, progress, true);
         }
         actTimer -= dt;
         if (actTimer <= 0) {
@@ -511,8 +731,9 @@
           if (e.complete) state.done = true;
           else if (e.loop) { state.loop += 1; state.act = 0; }
           else { if (state.act < ACTS.length - 1) state.act += 1; else { state.loop += 1; state.act = 0; } }
-          pending = null; actGoal = null; enteredAct = -1; sceneMode = 'go_spot';
-          applyGesture(player, 'idle', dt, t);
+          pending = null; actGoal = null; enteredAct = -1; pickedAct = -1; sceneMode = 'go_spot';
+          heldProp.visible = false;
+          applyGesture(player, 'idle', dt, t, 0, true);
           render();
         }
       } else {
@@ -527,23 +748,34 @@
           const nz = Math.max(-5.5, Math.min(24, player.position.z + vz * sp));
           if (Math.hypot(nx - pondCenter.x, nz - pondCenter.y) > pondRadius + 1.0) { player.position.x = nx; player.position.z = nz; }
           player.rotation.y = Math.atan2(vx, vz);
-          applyGesture(player, 'walk', dt, t);
-        } else applyGesture(player, 'idle', dt, t);
+          applyGesture(player, 'walk', dt, t, 0, true);
+        } else applyGesture(player, 'idle', dt, t, 0, true);
       }
 
-      // NPC đi lại ngẫu nhiên
       for (const npc of roamers) {
         const p = npc.mesh.position, dx = npc.target.x - p.x, dz = npc.target.z - p.z, d = Math.hypot(dx, dz);
-        if (npc.wait > 0) { npc.wait -= dt; applyGesture(npc.mesh, 'idle', dt, t); if (npc.wait <= 0) pickRoam(npc); }
+        if (npc.wait > 0) { npc.wait -= dt; applyGesture(npc.mesh, 'idle', dt, t, 0, false); if (npc.wait <= 0) pickRoam(npc); }
         else if (d < 0.7) npc.wait = 1.5 + Math.random() * 2.2;
         else {
           const st = Math.min(d, npc.speed * dt);
           const nx = p.x + (dx / d) * st, nz = p.z + (dz / d) * st;
           if (Math.hypot(nx - player.position.x, nz - player.position.z) > 1.25) { p.x = nx; p.z = nz; }
           npc.mesh.rotation.y = Math.atan2(dx, dz);
-          applyGesture(npc.mesh, 'walk', dt, t);
+          applyGesture(npc.mesh, 'walk', dt, t, 0, false);
         }
       }
+
+      const sArr = snowGeo.attributes.position.array;
+      for (let i = 0; i < snowCount; i++) {
+        sArr[i * 3 + 1] -= 0.045;
+        sArr[i * 3] += Math.sin(t * 1.1 + i) * 0.022;
+        if (sArr[i * 3 + 1] < 0.2) {
+          sArr[i * 3 + 1] = 22;
+          sArr[i * 3] = (Math.random() - 0.5) * 60;
+          sArr[i * 3 + 2] = (Math.random() - 0.5) * 60;
+        }
+      }
+      snowGeo.attributes.position.needsUpdate = true;
 
       prop.rotation.y += dt * 1.4;
       prop.position.y = 0.6 + Math.sin(t * 3) * 0.12;
@@ -554,6 +786,8 @@
       document.getElementById('hud-hint').textContent = state.done ? 'Tự do du ngoạn' : `Đích: ${act.spot.name} (${Math.round(distSpot)}m)`;
       document.getElementById('btn-interact').textContent = sceneMode === 'acting' ? 'Đang diễn...' : (enteredAct === state.act ? 'Đã vào cảnh' : `Vào cảnh Hồi ${state.act + 1}`);
 
+      camDist += (desiredDist - camDist) * 0.08;
+      camPitch += (desiredPitch - camPitch) * 0.08;
       const target = new THREE.Vector3(player.position.x, player.position.y + 2.1, player.position.z);
       camera.position.set(target.x + camDist * Math.cos(camPitch) * Math.sin(camYaw), target.y + camDist * Math.sin(camPitch), target.z + camDist * Math.cos(camPitch) * Math.cos(camYaw));
       camera.lookAt(target);
